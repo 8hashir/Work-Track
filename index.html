@@ -1,0 +1,1353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Time Tracker — Jason & Moosa</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0d0d0f;
+      --bg-elevated: rgba(255,255,255,0.03);
+      --border: rgba(255,255,255,0.06);
+      --text: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --accent: #6366f1;
+      --jason: #3b82f6;
+      --moosa: #8b5cf6;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .bg-mesh {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background:
+        radial-gradient(ellipse at 20% 20%, rgba(99,102,241,0.08) 0%, transparent 50%),
+        radial-gradient(ellipse at 80% 80%, rgba(139,92,246,0.06) 0%, transparent 50%),
+        var(--bg);
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 32px 24px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+
+    header h1 {
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      background: linear-gradient(135deg, #fff 0%, #94a3b8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 4px;
+    }
+
+    header .date {
+      color: var(--text-secondary);
+      font-size: 0.875rem;
+      font-weight: 500;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      margin-bottom: 32px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 6px;
+      width: fit-content;
+      margin-left: auto;
+      margin-right: auto;
+      backdrop-filter: blur(10px);
+    }
+
+    .tab {
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      padding: 10px 24px;
+      border-radius: 12px;
+      font-family: inherit;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      user-select: none;
+    }
+
+    .tab:hover { color: var(--text); }
+    .tab.active {
+      background: rgba(255,255,255,0.08);
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+    }
+
+    /* Views */
+    .view { display: none; animation: fadeIn 0.3s ease; }
+    .view.active { display: block; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Glass Cards */
+    .glass-card {
+      background: rgba(255, 255, 255, 0.03);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 28px;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .glass-card:hover {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: rgba(255,255,255,0.1);
+      transform: translateY(-2px);
+    }
+
+    .glass-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0; height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
+    }
+
+    /* Timer Grid */
+    .timer-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    @media (max-width: 768px) {
+      .timer-grid { grid-template-columns: 1fr; }
+      .container { padding: 20px 16px; }
+      header h1 { font-size: 1.5rem; }
+    }
+
+    /* Timer Card Specifics */
+    .timer-card { text-align: center; }
+    .timer-card.jason { --client-color: var(--jason); }
+    .timer-card.moosa { --client-color: var(--moosa); }
+
+    .timer-card.running {
+      animation: pulse-border 2s ease-in-out infinite;
+      box-shadow: 0 0 40px rgba(99, 102, 241, 0.08);
+    }
+
+    @keyframes pulse-border {
+      0%, 100% { border-color: rgba(99, 102, 241, 0.2); }
+      50% { border-color: rgba(99, 102, 241, 0.5); }
+    }
+
+    .timer-card.completed {
+      border-color: rgba(16, 185, 129, 0.4);
+      box-shadow: 0 0 40px rgba(16, 185, 129, 0.08);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .card-header h2 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .client-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--client-color);
+      box-shadow: 0 0 12px var(--client-color);
+    }
+
+    .live-badge {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--danger);
+      background: rgba(239, 68, 68, 0.1);
+      padding: 4px 10px;
+      border-radius: 20px;
+      border: 1px solid rgba(239, 68, 68, 0.2);
+    }
+
+    .timer-card.running .live-badge { display: inline-flex; }
+    .timer-card.running .live-badge { animation: fadeIn 0.3s ease; }
+
+    .live-dot {
+      width: 6px;
+      height: 6px;
+      background: var(--danger);
+      border-radius: 50%;
+      animation: pulse-dot 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.7); }
+    }
+
+    .timer-display {
+      font-size: 3.5rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      margin-bottom: 20px;
+      line-height: 1;
+    }
+
+    @media (max-width: 768px) {
+      .timer-display { font-size: 2.5rem; }
+    }
+
+    .timer-display.pulse {
+      animation: text-pulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes text-pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.7; }
+    }
+
+    /* Progress */
+    .progress-wrap {
+      margin-bottom: 24px;
+    }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .progress-track {
+      height: 8px;
+      background: rgba(255,255,255,0.05);
+      border-radius: 999px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--client-color), rgba(255,255,255,0.3));
+      transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .progress-fill::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+      animation: shimmer 2s infinite;
+    }
+
+    @keyframes shimmer {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+
+    .progress-fill.complete {
+      background: linear-gradient(90deg, var(--success), #34d399);
+    }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+    }
+
+    .btn {
+      font-family: inherit;
+      font-size: 0.875rem;
+      font-weight: 600;
+      padding: 10px 20px;
+      border-radius: 12px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      user-select: none;
+      touch-action: manipulation;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .btn-start {
+      background: var(--client-color);
+      color: white;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    }
+    .btn-start:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+      filter: brightness(1.1);
+    }
+
+    .btn-pause {
+      background: rgba(255,255,255,0.08);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .btn-pause:hover:not(:disabled) {
+      background: rgba(255,255,255,0.12);
+    }
+
+    .btn-stop {
+      background: rgba(239, 68, 68, 0.1);
+      color: var(--danger);
+      border-color: rgba(239, 68, 68, 0.2);
+    }
+    .btn-stop:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.2);
+    }
+
+    /* Completion Check */
+    .completion-badge {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 16px;
+      padding: 10px;
+      background: rgba(16, 185, 129, 0.08);
+      border: 1px solid rgba(16, 185, 129, 0.2);
+      border-radius: 12px;
+      color: var(--success);
+      font-size: 0.875rem;
+      font-weight: 600;
+      animation: slideUp 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .timer-card.completed .completion-badge { display: flex; }
+
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .checkmark {
+      width: 20px;
+      height: 20px;
+    }
+
+    /* Combined Progress */
+    .combined-section {
+      margin-bottom: 32px;
+    }
+
+    .combined-section .glass-card {
+      padding: 24px 28px;
+    }
+
+    .combined-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .combined-header h3 {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .combined-header .hours {
+      font-size: 0.875rem;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .combined-bar .progress-fill {
+      background: linear-gradient(90deg, var(--jason), var(--moosa));
+    }
+
+    /* Dashboard */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+
+    @media (max-width: 768px) {
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .stat-card {
+      padding: 20px;
+      text-align: center;
+    }
+
+    .stat-value {
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      margin-bottom: 32px;
+    }
+
+    @media (max-width: 768px) {
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+
+    .chart-card {
+      padding: 24px;
+    }
+
+    .chart-card h3 {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 16px;
+    }
+
+    .chart-container {
+      position: relative;
+      height: 260px;
+    }
+
+    /* Calendar */
+    .calendar-card {
+      padding: 24px;
+      margin-bottom: 32px;
+    }
+
+    .calendar-card h3 {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 20px;
+    }
+
+    .calendar-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 8px;
+    }
+
+    .calendar-header {
+      text-align: center;
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      padding: 8px 0;
+    }
+
+    .calendar-cell {
+      aspect-ratio: 1;
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: rgba(255,255,255,0.02);
+      border: 1px solid transparent;
+      transition: all 0.2s ease;
+      position: relative;
+    }
+
+    .calendar-cell.empty { background: transparent; }
+    .calendar-cell.today {
+      border-color: var(--accent);
+      color: var(--text);
+      box-shadow: 0 0 12px rgba(99,102,241,0.15);
+    }
+    .calendar-cell.complete {
+      background: rgba(16, 185, 129, 0.15);
+      color: var(--success);
+      border-color: rgba(16, 185, 129, 0.3);
+    }
+    .calendar-cell:hover:not(.empty) {
+      transform: scale(1.05);
+      border-color: rgba(255,255,255,0.15);
+    }
+
+    .day-check {
+      position: absolute;
+      bottom: 2px;
+      font-size: 0.65rem;
+    }
+
+    /* Sessions Table */
+    .table-card {
+      padding: 24px;
+      overflow-x: auto;
+    }
+
+    .table-card h3 {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 20px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.875rem;
+    }
+
+    th {
+      text-align: left;
+      padding: 12px 16px;
+      color: var(--text-secondary);
+      font-weight: 600;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 14px 16px;
+      color: var(--text);
+      border-bottom: 1px solid rgba(255,255,255,0.03);
+      font-weight: 500;
+    }
+
+    tr:hover td {
+      background: rgba(255,255,255,0.02);
+    }
+
+    .client-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .client-tag.jason {
+      background: rgba(59, 130, 246, 0.1);
+      color: #60a5fa;
+      border: 1px solid rgba(59, 130, 246, 0.2);
+    }
+
+    .client-tag.moosa {
+      background: rgba(139, 92, 246, 0.1);
+      color: #a78bfa;
+      border: 1px solid rgba(139, 92, 246, 0.2);
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: rgba(20, 20, 25, 0.95);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(255,255,255,0.1);
+      padding: 16px 24px;
+      border-radius: 16px;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.875rem;
+      transform: translateY(120px);
+      opacity: 0;
+      transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+      z-index: 1000;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+      max-width: 320px;
+    }
+
+    .toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    .toast.success { border-color: rgba(16, 185, 129, 0.4); color: #6ee7b7; }
+
+    /* Danger Zone */
+    .danger-zone {
+      text-align: center;
+      margin-top: 24px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+    }
+
+    .btn-text-danger {
+      background: transparent;
+      border: none;
+      color: var(--danger);
+      font-family: inherit;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      opacity: 0.6;
+      transition: opacity 0.2s;
+    }
+
+    .btn-text-danger:hover { opacity: 1; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+  </style>
+<base target="_blank">
+</head>
+<body>
+  <div class="bg-mesh"></div>
+
+  <div class="container">
+    <header>
+      <h1>Time Tracker</h1>
+      <p class="date" id="currentDate">Loading...</p>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab active" data-tab="timers" onclick="App.showTab('timers')">Timers</button>
+      <button class="tab" data-tab="dashboard" onclick="App.showTab('dashboard')">Dashboard</button>
+    </nav>
+
+    <!-- TIMERS VIEW -->
+    <section id="timers-view" class="view active">
+      <div class="timer-grid">
+        <!-- Jason Card -->
+        <div class="glass-card timer-card jason" id="card-jason">
+          <div class="card-header">
+            <span class="client-dot"></span>
+            <h2>Jason</h2>
+            <span class="live-badge"><span class="live-dot"></span>Live</span>
+          </div>
+          <div class="timer-display" id="display-jason">00:00:00</div>
+          <div class="progress-wrap">
+            <div class="progress-label">
+              <span>Daily Goal</span>
+              <span id="label-jason">0.0 / 3.5 hrs</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="bar-jason" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="controls">
+            <button class="btn btn-start" id="start-jason" onclick="App.startClient('jason')">▶ Start</button>
+            <button class="btn btn-pause" id="pause-jason" onclick="App.pauseClient('jason')" disabled>⏸ Pause</button>
+            <button class="btn btn-stop" id="stop-jason" onclick="App.stopClient('jason')" disabled>⏹ Stop</button>
+          </div>
+          <div class="completion-badge">
+            <svg class="checkmark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+            <span>3.5 Hour Goal Reached!</span>
+          </div>
+        </div>
+
+        <!-- Moosa Card -->
+        <div class="glass-card timer-card moosa" id="card-moosa">
+          <div class="card-header">
+            <span class="client-dot"></span>
+            <h2>Moosa</h2>
+            <span class="live-badge"><span class="live-dot"></span>Live</span>
+          </div>
+          <div class="timer-display" id="display-moosa">00:00:00</div>
+          <div class="progress-wrap">
+            <div class="progress-label">
+              <span>Daily Goal</span>
+              <span id="label-moosa">0.0 / 3.5 hrs</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="bar-moosa" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="controls">
+            <button class="btn btn-start" id="start-moosa" onclick="App.startClient('moosa')">▶ Start</button>
+            <button class="btn btn-pause" id="pause-moosa" onclick="App.pauseClient('moosa')" disabled>⏸ Pause</button>
+            <button class="btn btn-stop" id="stop-moosa" onclick="App.stopClient('moosa')" disabled>⏹ Stop</button>
+          </div>
+          <div class="completion-badge">
+            <svg class="checkmark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+            <span>3.5 Hour Goal Reached!</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Combined Progress -->
+      <div class="combined-section">
+        <div class="glass-card">
+          <div class="combined-header">
+            <h3>Combined Daily Progress</h3>
+            <span class="hours" id="combined-label">0.0 / 7.0 hrs</span>
+          </div>
+          <div class="progress-track combined-bar">
+            <div class="progress-fill" id="bar-combined" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DASHBOARD VIEW -->
+    <section id="dashboard-view" class="view">
+      <!-- Stats -->
+      <div class="stats-grid">
+        <div class="glass-card stat-card">
+          <div class="stat-value" id="stat-week">0.0h</div>
+          <div class="stat-label">This Week</div>
+        </div>
+        <div class="glass-card stat-card">
+          <div class="stat-value" id="stat-month">0.0h</div>
+          <div class="stat-label">This Month</div>
+        </div>
+        <div class="glass-card stat-card">
+          <div class="stat-value" id="stat-rate">0%</div>
+          <div class="stat-label">Goal Rate</div>
+        </div>
+        <div class="glass-card stat-card">
+          <div class="stat-value" id="stat-streak">0</div>
+          <div class="stat-label">Day Streak</div>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="charts-grid">
+        <div class="glass-card chart-card">
+          <h3>Today</h3>
+          <div class="chart-container">
+            <canvas id="dailyChart"></canvas>
+          </div>
+        </div>
+        <div class="glass-card chart-card">
+          <h3>Last 7 Days</h3>
+          <div class="chart-container">
+            <canvas id="weeklyChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Calendar -->
+      <div class="glass-card calendar-card">
+        <h3 id="calendar-title">Monthly Overview</h3>
+        <div class="calendar-grid" id="calendar-grid"></div>
+      </div>
+
+      <!-- Sessions Table -->
+      <div class="glass-card table-card">
+        <h3>Recent Sessions</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Client</th>
+              <th>Start</th>
+              <th>End</th>
+              <th>Duration</th>
+            </tr>
+          </thead>
+          <tbody id="sessions-body"></tbody>
+        </table>
+      </div>
+
+      <div class="danger-zone">
+        <button class="btn-text-danger" onclick="App.clearAllData()">Reset All Data</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const App = (function() {
+      const GOALS = { jason: 3.5 * 3600, moosa: 3.5 * 3600, total: 7 * 3600 };
+      const CLIENTS = ['jason', 'moosa'];
+      const STORAGE_STATE = 'tt_state_v1';
+      const STORAGE_SESSIONS = 'tt_sessions_v1';
+
+      let state = null;
+      let sessions = [];
+      let tickInterval = null;
+      let dailyChart = null;
+      let weeklyChart = null;
+
+      // ─── Helpers ───
+      function getTodayStr() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+      }
+
+      function formatDateStr(d) {
+        return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+      }
+
+      function formatTimeDisplay(totalSeconds) {
+        const h = Math.floor(totalSeconds / 3600);
+        const m = Math.floor((totalSeconds % 3600) / 60);
+        const s = Math.floor(totalSeconds % 60);
+        return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+      }
+
+      function formatTimeLabel(date) {
+        return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+      }
+
+      function formatDuration(seconds) {
+        const h = Math.floor(seconds / 3600);
+        const m = Math.floor((seconds % 3600) / 60);
+        const s = seconds % 60;
+        if (h > 0) return `${h}h ${m}m`;
+        if (m > 0) return `${m}m ${s}s`;
+        return `${s}s`;
+      }
+
+      function formatHours(seconds) {
+        return (seconds / 3600).toFixed(1) + 'h';
+      }
+
+      function capitalize(s) {
+        return s.charAt(0).toUpperCase() + s.slice(1);
+      }
+
+      function showToast(msg, type) {
+        const toast = document.getElementById('toast');
+        toast.textContent = msg;
+        toast.className = 'toast show' + (type ? ' ' + type : '');
+        setTimeout(() => toast.classList.remove('show'), 3000);
+      }
+
+      // ─── Storage ───
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_STATE);
+          const today = getTodayStr();
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed.date === today) return parsed;
+          }
+        } catch (e) {}
+        return { date: getTodayStr(), jason: 0, moosa: 0, active: null, sessionStart: null };
+      }
+
+      function saveState() {
+        try { localStorage.setItem(STORAGE_STATE, JSON.stringify(state)); } catch (e) {}
+      }
+
+      function loadSessions() {
+        try {
+          const raw = localStorage.getItem(STORAGE_SESSIONS);
+          if (raw) return JSON.parse(raw);
+        } catch (e) {}
+        return [];
+      }
+
+      function saveSessions() {
+        try { localStorage.setItem(STORAGE_SESSIONS, JSON.stringify(sessions)); } catch (e) {}
+      }
+
+      // ─── Core Timer Logic ───
+      function getClientSeconds(client) {
+        let base = state[client];
+        if (state.active === client && state.sessionStart) {
+          base += Math.floor((Date.now() - state.sessionStart) / 1000);
+        }
+        return base;
+      }
+
+      function logSession(client, date, startTs, endTs, duration) {
+        sessions.unshift({
+          id: Date.now(),
+          client,
+          date,
+          startTime: formatTimeLabel(new Date(startTs)),
+          endTime: formatTimeLabel(new Date(endTs)),
+          duration
+        });
+        saveSessions();
+      }
+
+      function startTicking() {
+        if (tickInterval) clearInterval(tickInterval);
+        tickInterval = setInterval(updateTimerUI, 100);
+      }
+
+      function stopTicking() {
+        if (tickInterval) { clearInterval(tickInterval); tickInterval = null; }
+        updateTimerUI();
+      }
+
+      function startClient(client) {
+        if (state.active === client) return;
+
+        // Auto-stop other if running
+        if (state.active && state.active !== client) {
+          const other = state.active;
+          const now = Date.now();
+          const delta = Math.floor((now - state.sessionStart) / 1000);
+          state[other] += delta;
+          logSession(other, state.date, state.sessionStart, now, delta);
+          showToast(`${capitalize(other)} session logged automatically`, 'success');
+        }
+
+        state.active = client;
+        state.sessionStart = Date.now();
+        saveState();
+        startTicking();
+        updateTimerUI();
+        showToast(`${capitalize(client)} timer started`);
+      }
+
+      function pauseClient(client) {
+        if (state.active !== client) return;
+        const now = Date.now();
+        const delta = Math.floor((now - state.sessionStart) / 1000);
+        state[client] += delta;
+        state.active = null;
+        state.sessionStart = null;
+        saveState();
+        stopTicking();
+        updateTimerUI();
+        showToast(`${capitalize(client)} paused`);
+      }
+
+      function stopClient(client) {
+        if (state.active !== client) return;
+        const now = Date.now();
+        const delta = Math.floor((now - state.sessionStart) / 1000);
+        state[client] += delta;
+        logSession(client, state.date, state.sessionStart, now, delta);
+        state.active = null;
+        state.sessionStart = null;
+        saveState();
+        stopTicking();
+        updateTimerUI();
+        showToast(`${capitalize(client)} session logged (${formatDuration(delta)})`, 'success');
+      }
+
+      // ─── UI Updates ───
+      function updateTimerUI() {
+        const total = getClientSeconds('jason') + getClientSeconds('moosa');
+
+        CLIENTS.forEach(client => {
+          const seconds = getClientSeconds(client);
+          const goal = GOALS[client];
+          const pct = Math.min((seconds / goal) * 100, 100);
+          const hours = (seconds / 3600).toFixed(1);
+
+          // Display
+          const displayEl = document.getElementById(`display-${client}`);
+          displayEl.textContent = formatTimeDisplay(seconds);
+          displayEl.classList.toggle('pulse', state.active === client);
+
+          // Progress bar
+          document.getElementById(`bar-${client}`).style.width = pct + '%';
+          document.getElementById(`bar-${client}`).classList.toggle('complete', seconds >= goal);
+          document.getElementById(`label-${client}`).textContent = `${hours} / 3.5 hrs`;
+
+          // Card states
+          const card = document.getElementById(`card-${client}`);
+          card.classList.toggle('running', state.active === client);
+          card.classList.toggle('completed', seconds >= goal);
+
+          // Buttons
+          const isActive = state.active === client;
+          document.getElementById(`start-${client}`).disabled = isActive;
+          document.getElementById(`pause-${client}`).disabled = !isActive;
+          document.getElementById(`stop-${client}`).disabled = !isActive;
+        });
+
+        // Combined
+        const combinedPct = Math.min((total / GOALS.total) * 100, 100);
+        document.getElementById('bar-combined').style.width = combinedPct + '%';
+        document.getElementById('bar-combined').classList.toggle('complete', total >= GOALS.total);
+        document.getElementById('combined-label').textContent = `${(total/3600).toFixed(1)} / 7.0 hrs`;
+      }
+
+      // ─── Tab Switching ───
+      function showTab(name) {
+        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        document.getElementById(name + '-view').classList.add('active');
+        document.querySelector(`[data-tab="${name}"]`).classList.add('active');
+        if (name === 'dashboard') updateDashboard();
+      }
+
+      // ─── Dashboard ───
+      function getClientDailyTotal(client, date) {
+        if (date === state.date) return getClientSeconds(client);
+        return sessions.filter(s => s.client === client && s.date === date).reduce((sum, s) => sum + s.duration, 0);
+      }
+
+      function getDayTotal(date) {
+        return getClientDailyTotal('jason', date) + getClientDailyTotal('moosa', date);
+      }
+
+      function isDayComplete(date) {
+        return getClientDailyTotal('jason', date) >= GOALS.jason && getClientDailyTotal('moosa', date) >= GOALS.moosa;
+      }
+
+      function getWeekTotal() {
+        const today = new Date();
+        const dow = today.getDay();
+        const monOffset = dow === 0 ? -6 : 1 - dow;
+        const monday = new Date(today);
+        monday.setDate(today.getDate() + monOffset);
+        let total = 0;
+        for (let i = 0; i < 7; i++) {
+          const d = new Date(monday);
+          d.setDate(monday.getDate() + i);
+          if (d > today) break;
+          total += getDayTotal(formatDateStr(d));
+        }
+        return total;
+      }
+
+      function getMonthTotal() {
+        const today = new Date();
+        const dom = today.getDate();
+        let total = 0;
+        for (let i = 1; i <= dom; i++) {
+          const d = new Date(today.getFullYear(), today.getMonth(), i);
+          total += getDayTotal(formatDateStr(d));
+        }
+        return total;
+      }
+
+      function getGoalRate() {
+        const today = new Date();
+        const dom = today.getDate();
+        if (dom === 0) return 0;
+        let completed = 0;
+        for (let i = 1; i <= dom; i++) {
+          const d = new Date(today.getFullYear(), today.getMonth(), i);
+          if (isDayComplete(formatDateStr(d))) completed++;
+        }
+        return Math.round((completed / dom) * 100);
+      }
+
+      function getCurrentStreak() {
+        let streak = 0;
+        const today = new Date();
+        for (let i = 0; i < 365; i++) {
+          const d = new Date(today);
+          d.setDate(today.getDate() - i);
+          if (isDayComplete(formatDateStr(d))) streak++;
+          else break;
+        }
+        return streak;
+      }
+
+      function updateStats() {
+        document.getElementById('stat-week').textContent = formatHours(getWeekTotal());
+        document.getElementById('stat-month').textContent = formatHours(getMonthTotal());
+        document.getElementById('stat-rate').textContent = getGoalRate() + '%';
+        document.getElementById('stat-streak').textContent = getCurrentStreak();
+      }
+
+      function updateDailyChart() {
+        const ctx = document.getElementById('dailyChart').getContext('2d');
+        const j = getClientDailyTotal('jason', state.date) / 3600;
+        const m = getClientDailyTotal('moosa', state.date) / 3600;
+
+        if (dailyChart) {
+          dailyChart.data.datasets[0].data = [j, m];
+          dailyChart.update();
+        } else {
+          dailyChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+              labels: ['Jason', 'Moosa'],
+              datasets: [{
+                label: 'Hours',
+                data: [j, m],
+                backgroundColor: ['#3b82f6', '#8b5cf6'],
+                borderRadius: 10,
+                barThickness: 50
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                y: {
+                  beginAtZero: true,
+                  max: 4,
+                  grid: { color: 'rgba(255,255,255,0.06)' },
+                  ticks: { color: '#94a3b8', font: { family: 'Inter' } }
+                },
+                x: {
+                  grid: { display: false },
+                  ticks: { color: '#f1f5f9', font: { family: 'Inter', size: 13, weight: '600' } }
+                }
+              }
+            }
+          });
+        }
+      }
+
+      function updateWeeklyChart() {
+        const ctx = document.getElementById('weeklyChart').getContext('2d');
+        const labels = [];
+        const jData = [];
+        const mData = [];
+
+        for (let i = 6; i >= 0; i--) {
+          const d = new Date();
+          d.setDate(d.getDate() - i);
+          const ds = formatDateStr(d);
+          labels.push(d.toLocaleDateString('en-US', { weekday: 'short' }));
+          jData.push(getClientDailyTotal('jason', ds) / 3600);
+          mData.push(getClientDailyTotal('moosa', ds) / 3600);
+        }
+
+        if (weeklyChart) {
+          weeklyChart.data.labels = labels;
+          weeklyChart.data.datasets[0].data = jData;
+          weeklyChart.data.datasets[1].data = mData;
+          weeklyChart.update();
+        } else {
+          weeklyChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+              labels: labels,
+              datasets: [
+                { label: 'Jason', data: jData, backgroundColor: '#3b82f6', borderRadius: 6, barPercentage: 0.7 },
+                { label: 'Moosa', data: mData, backgroundColor: '#8b5cf6', borderRadius: 6, barPercentage: 0.7 }
+              ]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { labels: { color: '#94a3b8', font: { family: 'Inter' } } }
+              },
+              scales: {
+                y: {
+                  beginAtZero: true,
+                  grid: { color: 'rgba(255,255,255,0.06)' },
+                  ticks: { color: '#94a3b8', font: { family: 'Inter' } }
+                },
+                x: {
+                  grid: { display: false },
+                  ticks: { color: '#94a3b8', font: { family: 'Inter' } }
+                }
+              }
+            }
+          });
+        }
+      }
+
+      function updateCalendar() {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = now.getMonth();
+        const firstDay = new Date(year, month, 1).getDay();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+        document.getElementById('calendar-title').textContent = now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) + ' Overview';
+
+        const grid = document.getElementById('calendar-grid');
+        grid.innerHTML = '';
+
+        const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+        dayNames.forEach(n => {
+          const el = document.createElement('div');
+          el.className = 'calendar-header';
+          el.textContent = n;
+          grid.appendChild(el);
+        });
+
+        for (let i = 0; i < firstDay; i++) {
+          const el = document.createElement('div');
+          el.className = 'calendar-cell empty';
+          grid.appendChild(el);
+        }
+
+        for (let day = 1; day <= daysInMonth; day++) {
+          const ds = `${year}-${String(month+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+          const total = getDayTotal(ds);
+          const hours = total / 3600;
+          const complete = isDayComplete(ds);
+          const isToday = ds === state.date;
+
+          const el = document.createElement('div');
+          el.className = 'calendar-cell';
+          if (isToday) el.classList.add('today');
+          if (complete) el.classList.add('complete');
+          else if (hours > 0) {
+            const intensity = Math.min(hours / 7, 0.6);
+            el.style.background = `rgba(99, 102, 241, ${intensity})`;
+          }
+
+          el.innerHTML = `<span class="day-number">${day}</span>`;
+          if (complete) el.innerHTML += `<span class="day-check">✓</span>`;
+          grid.appendChild(el);
+        }
+      }
+
+      function updateSessionsTable() {
+        const tbody = document.getElementById('sessions-body');
+        tbody.innerHTML = '';
+        const recent = sessions.slice(0, 50);
+        if (recent.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:24px;">No sessions yet. Start a timer to begin tracking.</td></tr>';
+          return;
+        }
+        recent.forEach(s => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${new Date(s.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</td>
+            <td><span class="client-tag ${s.client}">${capitalize(s.client)}</span></td>
+            <td>${s.startTime}</td>
+            <td>${s.endTime}</td>
+            <td>${formatDuration(s.duration)}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+
+      function updateDashboard() {
+        updateStats();
+        updateDailyChart();
+        updateWeeklyChart();
+        updateCalendar();
+        updateSessionsTable();
+      }
+
+      // ─── Date Watch ───
+      function checkNewDay() {
+        const today = getTodayStr();
+        if (today !== state.date) {
+          if (state.active) {
+            const client = state.active;
+            const now = Date.now();
+            const delta = Math.floor((now - state.sessionStart) / 1000);
+            state[client] += delta;
+            logSession(client, state.date, state.sessionStart, now, delta);
+          }
+          state = { date: today, jason: 0, moosa: 0, active: null, sessionStart: null };
+          saveState();
+          updateTimerUI();
+          showToast('New day! Timers reset.', 'success');
+        }
+      }
+
+      // ─── Public ───
+      function init() {
+        state = loadState();
+        sessions = loadSessions();
+
+        document.getElementById('currentDate').textContent = new Date().toLocaleDateString('en-US', {
+          weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+        });
+
+        if (state.active) startTicking();
+        updateTimerUI();
+
+        setInterval(checkNewDay, 30000);
+
+        // Chart.js dark defaults
+        Chart.defaults.color = '#94a3b8';
+        Chart.defaults.borderColor = 'rgba(255,255,255,0.06)';
+        Chart.defaults.font.family = 'Inter';
+      }
+
+      function clearAllData() {
+        if (confirm('Clear all sessions and reset timers? This cannot be undone.')) {
+          localStorage.removeItem(STORAGE_STATE);
+          localStorage.removeItem(STORAGE_SESSIONS);
+          location.reload();
+        }
+      }
+
+      return {
+        init,
+        showTab,
+        startClient,
+        pauseClient,
+        stopClient,
+        clearAllData
+      };
+    })();
+
+    document.addEventListener('DOMContentLoaded', App.init);
+  </script>
+</body>
+</html>
